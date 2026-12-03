@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { isAdmin, isAdminConfigured } from "@/lib/admin-auth";
+import { logAdminAction } from "@/lib/admin-audit";
 import { BOARD_ROOMS, isDateKey } from "@/lib/admin-day";
 import {
   candidateTables,
@@ -32,7 +33,7 @@ export interface ToolResult {
 }
 
 async function guard(): Promise<ToolResult | null> {
-  if (!isAdminConfigured()) return { ok: false, formError: "Admin is read-only: no access code configured." };
+  if (!isAdminConfigured()) return { ok: false, formError: "Admin is read-only: no admin passwords configured." };
   if (!(await isAdmin())) return { ok: false, formError: "Not signed in." };
   if (!hasSupabase()) return { ok: false, formError: "Not connected to the database." };
   return null;
@@ -147,6 +148,13 @@ export async function closeRoomsAndTables(_prev: ToolResult | null, fd: FormData
   ]);
 
   refresh();
+  const days = span.days;
+  await logAdminAction({
+    action: "closure.created",
+    summary: `Closed ${[...rooms.map((r) => r.name), ...(picks.length ? ["Dgroup tables"] : [])].join(", ")} from ${days[0].date} ${days[0].from} to ${days[days.length - 1].date} ${days[days.length - 1].to}${reason ? ` (${reason})` : ""}`,
+    targetType: "closure",
+    details: { rooms: rooms.map((r) => r.slug), tables: fd.getAll("table").map(String), reason, keptRoomRequests: roomClash, keptTableBookings: tableClash },
+  });
   const what = [rooms.length ? `${rooms.length} ${rooms.length === 1 ? "room" : "rooms"}` : null, picks.length ? "the Dgroup tables" : null]
     .filter(Boolean)
     .join(" and ");
@@ -164,12 +172,22 @@ export async function closeRoomsAndTables(_prev: ToolResult | null, fd: FormData
 
 export async function removeTableBlock(fd: FormData): Promise<void> {
   if (await guard()) return;
-  const { error } = await supabaseAdmin()
+  const { data, error } = await supabaseAdmin()
     .from("dgroup_table_blocks")
     .delete()
     .eq("id", field(fd, "id"))
-    .eq("satellite_id", SATELLITE_ID);
+    .eq("satellite_id", SATELLITE_ID)
+    .select("room_slug, table_label, booked_on, slot_id, reason");
   if (error) console.error("removeTableBlock failed", error);
+  const gone = data?.[0];
+  if (gone)
+    await logAdminAction({
+      action: "closure.removed",
+      summary: `Reopened ${gone.table_label ? `table ${gone.table_label}` : "the Dgroup tables"} in ${roomName(gone.room_slug as string)} on ${gone.booked_on}${gone.slot_id ? `, ${slotLabel(gone.slot_id as string)}` : ""}`,
+      targetType: "dgroup_table_block",
+      targetId: field(fd, "id"),
+      details: gone,
+    });
   refresh();
 }
 
@@ -177,8 +195,23 @@ export async function removeTableBlock(fd: FormData): Promise<void> {
 
 export async function removeRoomBlock(fd: FormData): Promise<void> {
   if (await guard()) return;
-  const { error } = await supabaseAdmin().from("facility_blackouts").delete().eq("id", field(fd, "id"));
+  const { data, error } = await supabaseAdmin()
+    .from("facility_blackouts")
+    .delete()
+    .eq("id", field(fd, "id"))
+    .select("during, reason, facilities(name)");
   if (error) console.error("removeRoomBlock failed", error);
+  const gone = data?.[0];
+  if (gone) {
+    const f = gone.facilities as unknown;
+    const name = (Array.isArray(f) ? f[0]?.name : (f as { name?: string } | null)?.name) ?? "a room";
+    await logAdminAction({
+      action: "closure.removed",
+      summary: `Reopened ${name} (closed ${gone.during}${gone.reason ? `, ${gone.reason}` : ""})`,
+      targetType: "facility_blackout",
+      targetId: field(fd, "id"),
+    });
+  }
   refresh();
 }
 
@@ -254,6 +287,12 @@ export async function adminMoveDgroupBooking(_prev: ToolResult | null, fd: FormD
           }),
         });
       }
+      await logAdminAction({
+        action: "dgroup_table.moved",
+        summary: `Moved ${b.leader_name}'s Dgroup table booking from ${b.booked_on}, ${slotLabel(b.slot_id as string)} to ${date}, ${slotLabel(slot)} (${tablesLabel(choice.labels)}, ${roomName(choice.roomSlug)})`,
+        targetType: "dgroup_table_booking",
+        targetId: id,
+      });
       refresh();
       revalidatePath("/my/reservations");
       return {
@@ -291,6 +330,13 @@ export async function adminSetPrayerHidden(fd: FormData): Promise<void> {
     .eq("id", id)
     .eq("satellite_id", SATELLITE_ID);
   if (error) console.error("adminSetPrayerHidden failed", error);
+  else
+    await logAdminAction({
+      action: `prayer_${kind}.${hide ? "hidden" : "shown"}`,
+      summary: `${hide ? "Hid" : "Showed again"} a Prayer Wall ${kind === "post" ? "request" : "reply"}`,
+      targetType: `prayer_wall_${kind}`,
+      targetId: id,
+    });
   await resolvePrayerReports(kind, id);
   revalidatePath("/admin/prayer");
   revalidatePath("/prayer-wall");
@@ -303,6 +349,12 @@ export async function adminDismissPrayerReports(fd: FormData): Promise<void> {
   const id = field(fd, "id");
   if (!id || (kind !== "post" && kind !== "reply")) return;
   await resolvePrayerReports(kind, id);
+  await logAdminAction({
+    action: `prayer_${kind}.reports_dismissed`,
+    summary: `Marked a reported Prayer Wall ${kind === "post" ? "request" : "reply"} as fine`,
+    targetType: `prayer_wall_${kind}`,
+    targetId: id,
+  });
   revalidatePath("/admin/prayer");
 }
 

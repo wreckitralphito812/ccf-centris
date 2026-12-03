@@ -5,6 +5,7 @@ import { revalidatePath, updateTag } from "next/cache";
 import { CCF_NET_TAG } from "@/lib/ccf-net";
 
 import { isAdmin, isAdminConfigured } from "@/lib/admin-auth";
+import { logAdminAction } from "@/lib/admin-audit";
 import { hasSupabase, supabaseAdmin } from "@/lib/supabase/server";
 import { videoIdFromInput } from "@/lib/watch-shared";
 
@@ -15,7 +16,7 @@ export interface WatchAdminResult {
 }
 
 async function blocked(): Promise<string | null> {
-  if (!isAdminConfigured()) return "Admin is read-only: no access code configured.";
+  if (!isAdminConfigured()) return "Admin is read-only: no admin passwords configured.";
   if (!(await isAdmin())) return "Sign in to the admin first.";
   if (!hasSupabase()) return "Not connected to the database.";
   return null;
@@ -77,6 +78,7 @@ export async function pinVideo(_prev: WatchAdminResult | null, formData: FormDat
     console.error("pinVideo failed", error);
     return { ok: false, error: "Couldn't save that video. Try again." };
   }
+  await logAdminAction({ action: "watch.pinned", summary: `Featured the video "${title}" on Watch`, targetType: "video", targetId: id });
   refresh();
   return { ok: true, message: `Now featuring “${title}”.` };
 }
@@ -85,6 +87,7 @@ export async function pinVideo(_prev: WatchAdminResult | null, formData: FormDat
 export async function unpinVideo(): Promise<void> {
   if (await blocked()) return;
   await supabaseAdmin().from("watch_replays").update({ pinned: false }).eq("pinned", true);
+  await logAdminAction({ action: "watch.unpinned", summary: "Stopped featuring a video; Watch follows CCF Net again" });
   refresh();
 }
 
@@ -94,7 +97,8 @@ export async function pinExisting(formData: FormData): Promise<void> {
   const id = String(formData.get("id") ?? "");
   const db = supabaseAdmin();
   await db.from("watch_replays").update({ pinned: false }).eq("pinned", true);
-  await db.from("watch_replays").update({ pinned: true, hidden: false }).eq("video_id", id);
+  const { data } = await db.from("watch_replays").update({ pinned: true, hidden: false }).eq("video_id", id).select("title");
+  await logAdminAction({ action: "watch.pinned", summary: `Featured the video "${data?.[0]?.title ?? id}" on Watch`, targetType: "video", targetId: id });
   refresh();
 }
 
@@ -113,6 +117,13 @@ export async function updateReplay(formData: FormData): Promise<void> {
     })
     .eq("video_id", String(formData.get("id") ?? ""));
   if (error) console.error("updateReplay failed", error);
+  else
+    await logAdminAction({
+      action: "watch.replay_edited",
+      summary: `Edited the replay "${title}"`,
+      targetType: "video",
+      targetId: String(formData.get("id") ?? ""),
+    });
   refresh();
 }
 
@@ -120,10 +131,18 @@ export async function updateReplay(formData: FormData): Promise<void> {
 export async function setReplayHidden(formData: FormData): Promise<void> {
   if (await blocked()) return;
   const hidden = formData.get("hidden") === "true";
-  await supabaseAdmin()
+  const { data } = await supabaseAdmin()
     .from("watch_replays")
     .update({ hidden, ...(hidden ? { pinned: false } : {}), updated_at: new Date().toISOString() })
-    .eq("video_id", String(formData.get("id") ?? ""));
+    .eq("video_id", String(formData.get("id") ?? ""))
+    .select("video_id, title");
+  if (data?.[0])
+    await logAdminAction({
+      action: hidden ? "watch.replay_hidden" : "watch.replay_shown",
+      summary: `${hidden ? "Hid" : "Showed again"} the replay "${data[0].title}"`,
+      targetType: "video",
+      targetId: data[0].video_id as string,
+    });
   refresh();
 }
 

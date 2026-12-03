@@ -27,7 +27,7 @@ themselves off. Fill in the parts you need:
 | --- | --- |
 | Reservations, inquiries, Dgroup bookings, Prayer Wall | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` |
 | Member sign-in (needs Supabase too) | the `NEXT_PUBLIC_FIREBASE_*` and `FIREBASE_*` variables |
-| Admin console at `/admin` | `ADMIN_ACCESS_CODE` |
+| Admin console at `/admin` | `ADMIN_ACCOUNTS` (`npm run admin:hash`) |
 | Booking confirmation emails | `RESEND_API_KEY`, `EMAIL_FROM` |
 | YouTube API data | `YOUTUBE_API_KEY` |
 

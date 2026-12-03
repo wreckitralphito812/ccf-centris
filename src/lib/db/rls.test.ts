@@ -504,3 +504,25 @@ test("a free rental needs no payment or screenshot (0021)", async () => {
     /amount_php_check/,
   );
 });
+
+// --- Admin activity log (0022) ------------------------------------------------------
+
+test("the admin activity log is server-only, and even the server can't rewrite it", async () => {
+  await db.transaction(async (tx: Transaction) => {
+    await tx.exec("set local role service_role");
+    await tx.query(
+      "insert into admin_audit_log (admin_id, admin_name, action, summary) values ('staff-one', 'Staff One', 'event.delete', 'Deleted an event')",
+    );
+    assert.equal((await tx.query("select id from admin_audit_log")).rows.length, 1);
+  });
+  for (const sql of ["update admin_audit_log set admin_name = 'Someone else'", "delete from admin_audit_log"]) {
+    await assert.rejects(
+      db.transaction(async (tx: Transaction) => {
+        await tx.exec("set local role service_role");
+        await tx.query(sql);
+      }),
+      /permission denied/,
+    );
+  }
+  for (const who of [null, ANA]) await assert.rejects(as(who, "select * from admin_audit_log"), /permission denied/);
+});

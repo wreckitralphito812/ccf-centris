@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import type { AdminActionResult } from "@/app/actions/admin";
 import { isAdmin, isAdminConfigured } from "@/lib/admin-auth";
+import { logAdminAction } from "@/lib/admin-audit";
 import { currentUser } from "@/lib/auth/session";
 import {
   amountLabel,
@@ -308,7 +309,7 @@ export async function cancelMyCourtRental(id: string): Promise<CourtMoveResult> 
  * the renter is emailed. Shaped for QueueActions.
  */
 export async function setCourtRentalStatus(id: string, status: "cancelled"): Promise<AdminActionResult> {
-  if (!isAdminConfigured()) return { ok: false, formError: "Admin is read-only: no access code configured." };
+  if (!isAdminConfigured()) return { ok: false, formError: "Admin is read-only: no admin passwords configured." };
   if (!(await isAdmin())) return { ok: false, formError: "Not signed in." };
   if (!hasSupabase()) return { ok: false, formError: "Not connected to the database." };
   if (status !== "cancelled") return { ok: false, formError: "Rentals can only be cancelled here." };
@@ -325,6 +326,14 @@ export async function setCourtRentalStatus(id: string, status: "cancelled"): Pro
       .select("sport, booked_on, start_hour, hours, court_numbers, renter_name, renter_email, amount_php")
       .eq("id", id)
       .maybeSingle();
+    await logAdminAction({
+      action: "court_rental.cancelled",
+      summary: r
+        ? `Cancelled ${r.renter_name}'s ${r.sport} court rental on ${r.booked_on} at ${r.start_hour}:00 (${r.hours} h)`
+        : "Cancelled a court rental",
+      targetType: "court_rental",
+      targetId: id,
+    });
     if (r) {
       await sendEmail({
         to: r.renter_email as string,

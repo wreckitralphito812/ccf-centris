@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { adminWriteBlocked } from "@/lib/admin-events";
+import { logAdminAction } from "@/lib/admin-audit";
 import { sendEmail, siteOrigin } from "@/lib/email";
 import { dgroupDecisionEmail } from "@/lib/emails/dgroup";
 import { SATELLITE_ID, supabaseAdmin } from "@/lib/supabase/server";
@@ -55,6 +56,12 @@ export async function reviewDgroup(_prev: DgroupReviewResult | null, fd: FormDat
     console.error("reviewDgroup failed", error);
     return { ok: false, error: "Couldn't update it. Try again." };
   }
+  await logAdminAction({
+    action: `dgroup.${decision}`,
+    summary: `${{ approve: "Approved", changes: "Sent back for changes", decline: "Declined", archive: "Archived", restore: "Restored" }[decision]} the Dgroup "${data.name}"${note && (decision === "changes" || decision === "decline") ? `: ${note}` : ""}`,
+    targetType: "dgroup",
+    targetId: id,
+  });
 
   const kind = decision === "approve" ? "approved" : decision === "changes" ? "changes" : decision === "decline" ? "declined" : null;
   if (kind && data.leader_email) {

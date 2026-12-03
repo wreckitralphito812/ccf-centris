@@ -23,7 +23,7 @@ export function LoginForm() {
         </p>
       ) : null}
 
-      <Field label="Access code" name="code" required>
+      <Field label="Your admin password" name="code" required>
         {(p) => (
           <div className="relative">
             <input
@@ -36,7 +36,7 @@ export function LoginForm() {
             <button
               type="button"
               onClick={() => setShown((v) => !v)}
-              aria-label={shown ? "Hide access code" : "Show access code"}
+              aria-label={shown ? "Hide password" : "Show password"}
               aria-pressed={shown}
               className="absolute inset-y-0 right-1.5 my-auto grid h-11 w-11 place-items-center rounded-full text-ink-mute transition-colors hover:text-clay"
             >

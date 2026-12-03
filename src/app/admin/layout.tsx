@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getAdminCounts } from "@/lib/queries";
 import { AdminNav } from "./admin-nav";
 import { CcfMark } from "@/components/wordmark";
-import { isAdmin, isAdminConfigured } from "@/lib/admin-auth";
+import { currentAdmin, isAdminConfigured } from "@/lib/admin-auth";
 import { adminLogout } from "@/app/actions/admin";
 import { LoginForm } from "./login-form";
 
@@ -13,14 +13,16 @@ export const metadata: Metadata = {
 };
 
 /**
- * Admin shell: one shared staff access code, a menu of what works (with
- * counts on anything waiting, 2026-10-14), and the page.
+ * Admin shell: a sign-in with each admin's own password (2026-12-03), a menu
+ * of what works (with counts on anything waiting, 2026-10-14), and the page.
+ * The bar says who is signed in, since everything they do is logged by name.
  */
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
-  // Shared-code gate. When no code is configured the console stays open but
-  // read-only (mutations refuse in the actions themselves).
+  // When no admins are configured the console stays open but read-only
+  // (mutations refuse in the actions themselves).
   const gated = isAdminConfigured();
-  const signedIn = gated ? await isAdmin() : true;
+  const admin = gated ? await currentAdmin() : null;
+  const signedIn = gated ? admin !== null : true;
   const counts = signedIn ? await getAdminCounts() : {};
 
   return (
@@ -38,7 +40,7 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           <p className="label ml-auto hidden text-paper-bright/40 sm:block">
             {gated
               ? signedIn
-                ? "Signed in"
+                ? `Signed in as ${admin?.name}`
                 : "Sign in to continue"
               : "Preview — read-only"}
           </p>
@@ -67,7 +69,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         <div className="mx-auto max-w-sm px-5 py-16 sm:px-8">
           <h1 className="font-display text-3xl leading-tight">Admin sign in</h1>
           <p className="mt-2 text-[0.92rem] leading-relaxed text-ink-soft">
-            Staff share one access code. Ask the Centris office if you need it.
+            Each admin has their own password. It signs you in by name, and
+            what you change here is logged under it.
           </p>
           <div className="mt-8">
             <LoginForm />

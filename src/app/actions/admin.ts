@@ -11,7 +11,8 @@ import { redirect } from "next/navigation";
 
 import { hasSupabase, SATELLITE_ID, supabaseAdmin } from "@/lib/supabase/server";
 import { describeChanges, EDIT_ROOMS, parseRoomEdit, type RoomRequestDetails } from "@/lib/room-edit";
-import { ADMIN_COOKIE, hashCode, isAdmin, isAdminConfigured } from "@/lib/admin-auth";
+import { ADMIN_COOKIE, adminForPassword, currentAdmin, isAdmin, isAdminConfigured, sessionCookieFor } from "@/lib/admin-auth";
+import { logAdminAction } from "@/lib/admin-audit";
 
 export interface AdminActionResult {
   ok: boolean;
@@ -45,7 +46,7 @@ type Enum<T extends readonly string[]> = T[number];
 
 async function guard(): Promise<AdminActionResult | null> {
   if (!isAdminConfigured())
-    return { ok: false, formError: "Admin is read-only: no access code configured." };
+    return { ok: false, formError: "Admin is read-only: no admin passwords configured." };
   if (!(await isAdmin())) return { ok: false, formError: "Not signed in." };
   if (!hasSupabase())
     return { ok: false, formError: "Not connected to the database." };
@@ -73,6 +74,13 @@ async function setStatus(
     console.error(`setStatus(${table}) failed`, error);
     return { ok: false, formError: "Update failed — try again." };
   }
+  const kind = table === "dgroup_inquiries" ? "Dgroup inquiry" : "volunteer application";
+  await logAdminAction({
+    action: `${table === "dgroup_inquiries" ? "dgroup_inquiry" : "volunteer_application"}.${status}`,
+    summary: `Marked a ${kind} as ${status}`,
+    targetType: table,
+    targetId: id,
+  });
   revalidatePath(path);
   return { ok: true };
 }
@@ -111,6 +119,13 @@ export async function setReservationStatus(
   }
 
   const first = rows?.[0];
+  await logAdminAction({
+    action: `room_request.${status}`,
+    summary: `Set the room request "${(first?.activity_name as string | null) ?? "untitled"}"${first?.organization ? ` (${first.organization})` : ""} to ${status}`,
+    targetType: "reservation",
+    targetId: (row.request_group as string | null) ?? id,
+    details: { rooms: rows?.length ?? 0, requester: first?.contact_name ?? null },
+  });
   if (first && (status === "approved" || status === "rejected" || status === "cancelled")) {
     const m = /[[(]"?([^",]+)"?,\s*"?([^")]+)"?[)\]]/.exec(first.during as string);
     const startsAt = m ? new Date(m[1]).toISOString() : "";
@@ -200,6 +215,13 @@ export async function setDgroupTableStatus(
     console.error("setDgroupTableStatus failed", error);
     return { ok: false, formError: "Update failed. Try again." };
   }
+  if (data)
+    await logAdminAction({
+      action: "dgroup_table.cancelled",
+      summary: `Cancelled ${data.leader_name}'s Dgroup table booking for ${data.booked_on} (${(data.table_labels as string[]).join(", ")})`,
+      targetType: "dgroup_table_booking",
+      targetId: id,
+    });
   if (data?.leader_email) {
     await sendEmail({
       to: data.leader_email as string,
@@ -229,15 +251,16 @@ export async function adminLogin(
   _prev: AdminActionResult | null,
   formData: FormData,
 ): Promise<AdminActionResult> {
-  const code = process.env.ADMIN_ACCESS_CODE;
-  if (!code)
-    return { ok: false, formError: "No access code is configured for this site." };
+  if (!isAdminConfigured())
+    return { ok: false, formError: "No admin passwords are configured for this site." };
 
-  const entered = String(formData.get("code") ?? "");
-  if (entered !== code) return { ok: false, formError: "That code is not right." };
+  // The password says who is signing in (2026-12-03): each admin has their own.
+  const admin = await adminForPassword(String(formData.get("code") ?? ""));
+  if (!admin) return { ok: false, formError: "That password is not right." };
 
+  await logAdminAction({ action: "session.sign_in", summary: "Signed in to the admin console" }, admin);
   const jar = await cookies();
-  jar.set(ADMIN_COOKIE, hashCode(code), {
+  jar.set(ADMIN_COOKIE, sessionCookieFor(admin), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -248,6 +271,8 @@ export async function adminLogin(
 }
 
 export async function adminLogout(): Promise<void> {
+  const admin = await currentAdmin();
+  if (admin) await logAdminAction({ action: "session.sign_out", summary: "Signed out of the admin console" }, admin);
   const jar = await cookies();
   jar.delete(ADMIN_COOKIE);
   redirect("/admin");
@@ -419,6 +444,13 @@ export async function adminUpdateRoomRequest(_prev: RoomEditResult | null, fd: F
     });
     emailed = res.ok;
   }
+  await logAdminAction({
+    action: "room_request.edited",
+    summary: `Changed the room request "${next.activity_name}": ${changes.join("; ")}`,
+    targetType: "reservation",
+    targetId: groupKey ?? id,
+    details: { changes, emailed },
+  });
 
   for (const p of ["/admin/reservations", "/admin/today", "/admin/week", "/admin/rooms", "/admin/bookings", "/admin", "/my/reservations", "/centris/reserve"]) revalidatePath(p);
   revalidatePath(`/admin/reservations/${id}`);

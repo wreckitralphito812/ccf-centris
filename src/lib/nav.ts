@@ -57,7 +57,10 @@ export type AdminCount = "rooms" | "dgroups" | "announcements" | "prayer";
 export const ADMIN_NAV: { section: string; items: (NavItem & { count?: AdminCount })[] }[] = [
   {
     section: "Start here",
-    items: [{ label: "Home", href: "/admin" }],
+    items: [
+      { label: "Home", href: "/admin" },
+      { label: "Activity log", href: "/admin/activity" },
+    ],
   },
   {
     section: "Waiting for you",

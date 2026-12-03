@@ -2,6 +2,7 @@
 
 import { isOurUpload, signupUrlFrom } from "@/lib/announcements";
 import { adminWriteBlocked, refreshEventPages } from "@/lib/admin-events";
+import { logAdminAction } from "@/lib/admin-audit";
 import { SATELLITE_ID, supabaseAdmin } from "@/lib/supabase/server";
 
 /**
@@ -50,12 +51,19 @@ export async function setEventPoster(id: string, url: string, qrLink?: string | 
     })
     .eq("id", id)
     .eq("satellite_id", SATELLITE_ID)
-    .select("slug")
+    .select("slug, title")
     .maybeSingle();
   if (error || !data) {
     console.error("setEventPoster failed", error);
     return { ok: false, error: "Couldn't save the poster. Try again." };
   }
+  await logAdminAction({
+    action: url ? "event.poster_set" : "event.poster_removed",
+    summary: `${url ? "Changed" : "Removed"} the poster for "${data.title}"${signup ? " and saved its sign-up link" : ""}`,
+    targetType: "event",
+    targetId: id,
+    details: { poster: url || null, signup },
+  });
   refreshEventPages(data.slug as string);
   return { ok: true, ...(signup ? { signupAdded: signup } : {}) };
 }
@@ -70,12 +78,18 @@ export async function setEventVisibility(id: string, show: boolean): Promise<Eve
     .update({ status: show ? "published" : "draft", updated_at: new Date().toISOString() })
     .eq("id", id)
     .eq("satellite_id", SATELLITE_ID)
-    .select("slug")
+    .select("slug, title")
     .maybeSingle();
   if (error || !data) {
     console.error("setEventVisibility failed", error);
     return { ok: false, error: "Couldn't change it. Try again." };
   }
+  await logAdminAction({
+    action: show ? "event.shown" : "event.hidden",
+    summary: `${show ? "Showed" : "Hid"} "${data.title}" on the website`,
+    targetType: "event",
+    targetId: id,
+  });
   refreshEventPages(data.slug as string);
   return { ok: true };
 }
@@ -90,12 +104,19 @@ export async function deleteEvent(id: string): Promise<EventActionResult> {
     .delete()
     .eq("id", id)
     .eq("satellite_id", SATELLITE_ID)
-    .select("slug")
+    .select("slug, title, starts_at")
     .maybeSingle();
   if (error || !data) {
     console.error("deleteEvent failed", error);
     return { ok: false, error: "Couldn't delete it. Try again." };
   }
+  await logAdminAction({
+    action: "event.deleted",
+    summary: `Deleted the event "${data.title}"`,
+    targetType: "event",
+    targetId: id,
+    details: { slug: data.slug, startsAt: data.starts_at },
+  });
   refreshEventPages(data.slug as string);
   return { ok: true };
 }

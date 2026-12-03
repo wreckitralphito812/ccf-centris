@@ -37,7 +37,7 @@ export default async function CourtRentalPage({ params }: { params: Promise<{ id
     );
   }
 
-  // Without the access code the console is open to anyone, so no screenshots then.
+  // Without admin passwords configured the console is open to anyone, so no screenshots then.
   const picture = noCode || !r.payment_proof ? null : await proofUrl(r.payment_proof);
   const today = manilaDateKey();
   const past = r.booked_on < today || (r.booked_on === today && r.start_hour + r.hours <= manilaHour());
