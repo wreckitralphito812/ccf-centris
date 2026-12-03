@@ -11,7 +11,7 @@ import { QueueActions } from "../queue-actions";
 import { getReservations, type AdminReservation } from "@/lib/queries";
 import { setReservationStatus } from "@/app/actions/admin";
 import { hasSupabase } from "@/lib/supabase/server";
-import { isAdminConfigured } from "@/lib/admin-auth";
+import { isAdminConfigured, requireAdmin } from "@/lib/admin-auth";
 import { fmtDayShort, fmtTime } from "@/lib/format";
 import { roomLabel } from "@/lib/admin-day";
 import { equipmentSummary, foodLabel, setupLabel, tablesSummary } from "@/lib/ministry-rooms";
@@ -37,6 +37,7 @@ function groupRequests(rows: AdminReservation[]): RequestGroup[] {
 }
 
 export default async function AdminReservations() {
+  await requireAdmin();
   const reservations = groupRequests(await getReservations());
 
   // Approved requests move to "Past" once they've ended (2026-10-14); they

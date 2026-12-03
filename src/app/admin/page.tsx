@@ -5,6 +5,7 @@ import { EventTags, eventTime } from "./today/board";
 import { cx } from "@/components/ui";
 import { getAdminCounts, getAdminEvents, getDgroupTableBookings, getReservations } from "@/lib/queries";
 import { hasSupabase } from "@/lib/supabase/server";
+import { canViewAdmin } from "@/lib/admin-auth";
 import { fmtDayLong, manilaDateKey } from "@/lib/format";
 import { eventsOn, manilaDay, manilaMinutesOf, roomLabel, shiftDay } from "@/lib/admin-day";
 import { DGROUP_SLOTS } from "@/lib/dgroup-tables";
@@ -20,6 +21,8 @@ export const dynamic = "force-dynamic";
  * counted sample volunteer roles and listed events that had already passed.
  */
 export default async function AdminHome() {
+  // The layout shows the sign-in form here; this keeps the data out of it.
+  if (!(await canViewAdmin())) return null;
   const today = manilaDateKey();
   const [counts, events, rooms, tables] = await Promise.all([
     getAdminCounts(),

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { connection } from "next/server";
 import { AdminHeader, AdminNote, AdminPanel } from "../admin-ui";
 import { YouTubeThumb } from "@/components/youtube-thumb";
-import { isAdminConfigured } from "@/lib/admin-auth";
+import { isAdminConfigured, requireAdmin } from "@/lib/admin-auth";
 import { hasSupabase } from "@/lib/supabase/server";
 import { getReplayLibrary, getWatchReplay, stillOnYouTube } from "@/lib/watch";
 import { replayLabelDate } from "@/lib/watch-shared";
@@ -30,6 +30,7 @@ const input = "w-full border border-hairline bg-paper px-3 py-2 text-[0.92rem] t
  * library of every replay the site has saved.
  */
 export default async function AdminWatch() {
+  await requireAdmin();
   await connection();
   const [{ replay, source }, library] = await Promise.all([getWatchReplay(), getReplayLibrary()]);
   // Replays YouTube has since made private or removed; the public page skips them.
