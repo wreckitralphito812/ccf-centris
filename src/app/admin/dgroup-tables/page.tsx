@@ -12,7 +12,7 @@ import { QueueActions } from "../queue-actions";
 import { getDgroupTableBookings, type AdminDgroupTable } from "@/lib/queries";
 import { setDgroupTableStatus } from "@/app/actions/admin";
 import { hasSupabase } from "@/lib/supabase/server";
-import { isAdminConfigured } from "@/lib/admin-auth";
+import { isAdminConfigured, requireAdmin } from "@/lib/admin-auth";
 import { nightLabel, roomName, slotLabel, tablesLabel } from "@/lib/dgroup-tables";
 import { manilaDateKey } from "@/lib/format";
 
@@ -25,7 +25,11 @@ export const metadata: Metadata = { title: "Dgroup tables" };
  * clear. An admin can cancel one (a no-show, a broken policy); the leader is
  * emailed and the tables are freed.
  */
+/** Per request, never prerendered: a build-time copy would carry members' bookings (2026-12-03). */
+export const dynamic = "force-dynamic";
+
 export default async function AdminDgroupTables() {
+  await requireAdmin();
   const bookings = await getDgroupTableBookings();
   const today = manilaDateKey();
 

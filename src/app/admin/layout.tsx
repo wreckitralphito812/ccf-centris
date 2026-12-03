@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getAdminCounts } from "@/lib/queries";
 import { AdminNav } from "./admin-nav";
 import { CcfMark } from "@/components/wordmark";
-import { currentAdmin, isAdminConfigured } from "@/lib/admin-auth";
+import { adminLocked, currentAdmin, isAdminConfigured } from "@/lib/admin-auth";
 import { adminLogout } from "@/app/actions/admin";
 import { LoginForm } from "./login-form";
 
@@ -21,8 +21,9 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   // When no admins are configured the console stays open but read-only
   // (mutations refuse in the actions themselves).
   const gated = isAdminConfigured();
+  const locked = adminLocked();
   const admin = gated ? await currentAdmin() : null;
-  const signedIn = gated ? admin !== null : true;
+  const signedIn = gated ? admin !== null : !locked;
   const counts = signedIn ? await getAdminCounts() : {};
 
   return (
@@ -42,7 +43,9 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
               ? signedIn
                 ? `Signed in as ${admin?.name}`
                 : "Sign in to continue"
-              : "Preview — read-only"}
+              : locked
+                ? "Not set up"
+                : "Preview — read-only"}
           </p>
 
           <Link
@@ -65,7 +68,15 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
         </div>
       </div>
 
-      {gated && !signedIn ? (
+      {locked ? (
+        <div className="mx-auto max-w-md px-5 py-16 sm:px-8">
+          <h1 className="font-display text-3xl leading-tight">Admin isn’t set up</h1>
+          <p className="mt-2 text-[0.92rem] leading-relaxed text-ink-soft">
+            No admin passwords are configured, so the console is closed. Add
+            ADMIN_ACCOUNTS in Vercel (see .env.example) and redeploy.
+          </p>
+        </div>
+      ) : gated && !signedIn ? (
         <div className="mx-auto max-w-sm px-5 py-16 sm:px-8">
           <h1 className="font-display text-3xl leading-tight">Admin sign in</h1>
           <p className="mt-2 text-[0.92rem] leading-relaxed text-ink-soft">
