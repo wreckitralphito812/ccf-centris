@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
-import { isAdmin, isAdminConfigured } from "@/lib/admin-auth";
+import { canViewAdmin } from "@/lib/admin-auth";
 import { isDateKey } from "@/lib/admin-day";
 import { fitLine, POSTER_LIST_HEIGHT, posterLayout, posterRooms } from "@/lib/day-poster";
 import { WEEKDAY_NAMES } from "@/lib/dgroup-tables";
@@ -27,7 +27,7 @@ const SIDE = 48;
  * never their phone numbers or emails (lib/day-poster).
  */
 export async function GET(req: NextRequest) {
-  if (isAdminConfigured() && !(await isAdmin())) return new Response("Sign in to the admin console first.", { status: 401 });
+  if (!(await canViewAdmin())) return new Response("Sign in to the admin console first.", { status: 401 });
 
   const d = req.nextUrl.searchParams.get("d");
   const date = isDateKey(d) ? d : manilaDateKey();
