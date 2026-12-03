@@ -17,6 +17,7 @@ import { fmtDayLong, manilaDateKey } from "@/lib/format";
 import type { TableCounts } from "@/lib/ministry-rooms";
 import { allText, KIND_ORDER, matchScore, PAGES, queryTerms, type SearchHit } from "@/lib/search";
 import { getWatchReplay } from "@/lib/watch";
+import type { AdminLogRow } from "@/lib/admin-audit";
 import { getSundayServices } from "@/lib/services";
 import { getSeriesArchive } from "@/lib/channel";
 import { getFourWsGuides as getFourWsGuidesForSearch, getFourWsWeeks as getFourWsWeeksForSearch } from "@/lib/content/public-queries";
@@ -1722,4 +1723,36 @@ export async function getCourtRental(id: string): Promise<CourtRental | null> {
     .maybeSingle();
   if (error) console.error("getCourtRental failed", error);
   return data ? rentalFromRow(data) : null;
+}
+
+// --- Admin activity log (2026-12-03) ----------------------------------------------
+
+/**
+ * The newest entries in the admin activity log, optionally for one admin.
+ * Empty without a database.
+ */
+export async function getAdminActivity(opts: { adminId?: string; limit?: number } = {}): Promise<AdminLogRow[]> {
+  if (!hasSupabase()) return [];
+  let q = supabaseAdmin()
+    .from("admin_audit_log")
+    .select("id, at, admin_id, admin_name, action, summary, target_type, target_id, details")
+    .order("at", { ascending: false })
+    .limit(Math.min(opts.limit ?? 200, 1000));
+  if (opts.adminId) q = q.eq("admin_id", opts.adminId);
+  const { data, error } = await q;
+  if (error) {
+    console.error("getAdminActivity failed", error);
+    return [];
+  }
+  return (data ?? []).map((r) => ({
+    id: r.id as string,
+    at: r.at as string,
+    adminId: r.admin_id as string,
+    adminName: r.admin_name as string,
+    action: r.action as string,
+    summary: r.summary as string,
+    targetType: (r.target_type as string | null) ?? null,
+    targetId: (r.target_id as string | null) ?? null,
+    details: (r.details as Record<string, unknown> | null) ?? {},
+  }));
 }

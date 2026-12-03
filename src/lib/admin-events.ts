@@ -13,7 +13,7 @@ import { hasSupabase } from "@/lib/supabase/server";
 
 /** Why an admin write can't go ahead, or null when it can. */
 export async function adminWriteBlocked(): Promise<string | null> {
-  if (!isAdminConfigured()) return "Admin is read-only: no access code configured.";
+  if (!isAdminConfigured()) return "Admin is read-only: no admin passwords configured.";
   if (!(await isAdmin())) return "Your admin sign-in has expired. Sign in again.";
   if (!hasSupabase()) return "Not connected to the database.";
   return null;

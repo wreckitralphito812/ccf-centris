@@ -6,6 +6,7 @@ import { isOurUpload, lastEnd, parseAnnouncement, slugFor, type AnnouncementErro
 import { manilaDateKey } from "@/lib/format";
 
 import { adminWriteBlocked, refreshEventPages } from "@/lib/admin-events";
+import { logAdminAction } from "@/lib/admin-audit";
 import { sendEmail, siteOrigin } from "@/lib/email";
 import { announcementEmail } from "@/lib/emails/announcement";
 import { SATELLITE_ID, supabaseAdmin } from "@/lib/supabase/server";
@@ -59,6 +60,13 @@ export async function reviewAnnouncement(_prev: ReviewResult | null, fd: FormDat
     console.error("reviewAnnouncement failed", error);
     return { ok: false, formError: "Couldn't update it. Try again." };
   }
+  await logAdminAction({
+    action: `announcement.${decision}`,
+    summary: `${{ approve: "Approved", changes: "Sent back for changes", decline: "Declined", takedown: "Took down" }[decision]} the announcement "${data.title}"${note ? `: ${note}` : ""}`,
+    targetType: "event",
+    targetId: id,
+    details: { note },
+  });
 
   if (decision !== "takedown" && data.submitted_by) {
     const { data: who } = await db.from("profiles").select("email").eq("id", data.submitted_by).maybeSingle();
@@ -112,6 +120,12 @@ export async function addAnnouncementRep(_prev: ReviewResult | null, fd: FormDat
     console.error("addAnnouncementRep failed", error);
     return { ok: false, formError: "Couldn't add them. Try again." };
   }
+  await logAdminAction({
+    action: "announcement_rep.added",
+    summary: `Let ${name ? `${name} (${email})` : email}${ministry ? ` of ${ministry}` : ""} post announcements`,
+    targetType: "announcement_rep",
+    targetId: email,
+  });
   refresh();
   return { ok: true, message: `${email} can now post announcements. They sign in with this email.` };
 }
@@ -119,24 +133,42 @@ export async function addAnnouncementRep(_prev: ReviewResult | null, fd: FormDat
 /** Approve a pending access request (button in the list). */
 export async function approveAnnouncementRep(fd: FormData): Promise<void> {
   if (await guard()) return;
-  const { error } = await supabaseAdmin()
+  const { data, error } = await supabaseAdmin()
     .from("announcement_reps")
     .update({ approved_at: new Date().toISOString() })
     .eq("id", String(fd.get("id") ?? ""))
-    .eq("satellite_id", SATELLITE_ID);
+    .eq("satellite_id", SATELLITE_ID)
+    .select("email, name, ministry");
   if (error) console.error("approveAnnouncementRep failed", error);
+  const rep = data?.[0];
+  if (rep)
+    await logAdminAction({
+      action: "announcement_rep.approved",
+      summary: `Approved ${rep.name ? `${rep.name} (${rep.email})` : rep.email}${rep.ministry ? ` of ${rep.ministry}` : ""} to post announcements`,
+      targetType: "announcement_rep",
+      targetId: rep.email as string,
+    });
   refresh();
 }
 
 /** Remove a rep, or turn down a request. Their past announcements stay. */
 export async function removeAnnouncementRep(fd: FormData): Promise<void> {
   if (await guard()) return;
-  const { error } = await supabaseAdmin()
+  const { data, error } = await supabaseAdmin()
     .from("announcement_reps")
     .delete()
     .eq("id", String(fd.get("id") ?? ""))
-    .eq("satellite_id", SATELLITE_ID);
+    .eq("satellite_id", SATELLITE_ID)
+    .select("email, name, approved_at");
   if (error) console.error("removeAnnouncementRep failed", error);
+  const rep = data?.[0];
+  if (rep)
+    await logAdminAction({
+      action: rep.approved_at ? "announcement_rep.removed" : "announcement_rep.request_declined",
+      summary: `${rep.approved_at ? "Removed" : "Turned down"} ${rep.name ? `${rep.name} (${rep.email})` : rep.email} as an announcement rep`,
+      targetType: "announcement_rep",
+      targetId: rep.email as string,
+    });
   refresh();
 }
 
@@ -208,6 +240,13 @@ export async function adminSaveEvent(_prev: ReviewResult | null, fd: FormData): 
     .from("event_dates")
     .insert(a.dates.map((d) => ({ event_id: id, starts_at: d.startsAt, ends_at: d.endsAt, all_day: d.allDay })));
   if (datesError) console.error("adminSaveEvent: dates failed", datesError);
+  await logAdminAction({
+    action: editId ? "event.edited" : "event.created",
+    summary: `${editId ? "Edited" : "Added"} the event "${a.title}"${saved.status === "draft" ? " (hidden)" : ""}${calendarOnly ? " (calendar only)" : ""}`,
+    targetType: "event",
+    targetId: id,
+    details: { dates: a.dates.map((d) => d.startsAt), status: saved.status },
+  });
 
   refresh(saved.slug as string);
   // Back to the events list, scrolled to this event, so the next edit is one

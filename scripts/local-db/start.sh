@@ -12,7 +12,7 @@
 #   scripts/local-db/stop.sh
 #
 # Put the two printed lines in .env.development.local (with a local
-# ADMIN_ACCESS_CODE) and restart `npm run dev`.
+# ADMIN_ACCOUNTS entry from `npm run admin:hash`) and restart `npm run dev`.
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 DIR="$REPO/.local-db"
