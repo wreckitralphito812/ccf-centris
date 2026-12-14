@@ -49,7 +49,7 @@ export default async function AdminReservations() {
     .filter((g) => !pending.includes(g) && !approved.includes(g))
     .sort((a, b) => b.first.starts_at.localeCompare(a.first.starts_at));
 
-  const readOnly = !isAdminConfigured() || !hasSupabase();
+  const readOnly = !(await isAdminConfigured()) || !hasSupabase();
 
   const row = (
     { first: r, rooms }: RequestGroup,

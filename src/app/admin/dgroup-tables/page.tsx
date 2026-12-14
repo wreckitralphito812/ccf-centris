@@ -41,7 +41,7 @@ export default async function AdminDgroupTables() {
   );
   const cancelled = bookings.filter((b) => !["pending", "confirmed"].includes(b.status));
 
-  const readOnly = !isAdminConfigured() || !hasSupabase();
+  const readOnly = !(await isAdminConfigured()) || !hasSupabase();
 
   const row = (b: AdminDgroupTable, actions: boolean) => (
     <tr key={b.id}>

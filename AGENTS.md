@@ -113,14 +113,18 @@ one falls back instead of failing.
   `.eq("user_id", member.id)`, using the id from `currentUser()`, never an id
   from the request. RLS policies remain only to shut out anon-key access.
   `src/lib/db/rls.test.ts` runs every migration in PGlite and checks them.
-- **Admin:** each admin has their own password (`ADMIN_ACCOUNTS`, scrypt
-  hashes; since 2026-12-03). The password says who signed in, and the cookie
+- **Admin:** each admin has their own password, stored only as scrypt
+  hashes (since 2026-12-03). Admins live in the `admin_accounts` table
+  (0023), which signed-in admins manage at `/admin/admins` (2026-12-14), and
+  in `ADMIN_ACCOUNTS` in Vercel, the fallback that still works if the table
+  is empty or unreadable (it wins on a name clash, and its admins can't be
+  removed in the console). The password says who signed in, and the cookie
   holds that admin's id plus an HMAC keyed by their hash. Call
   `requireAdmin()` at the top of every `/admin` page and every mutating admin
   action, and `logAdminAction()` (`lib/admin-audit.ts`) after every change
   succeeds, so it shows at `/admin/activity` under the admin's name. The log
-  table is append-only. When `ADMIN_ACCOUNTS` is unset, the console is
-  read-only.
+  table is append-only. With no admins at all, the console is read-only on
+  seed data and locked on a real database.
 - `import "server-only"` marks every module that touches secrets. Only
   `NEXT_PUBLIC_*` values reach the browser.
 

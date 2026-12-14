@@ -16,7 +16,7 @@ export interface WatchAdminResult {
 }
 
 async function blocked(): Promise<string | null> {
-  if (!isAdminConfigured()) return "Admin is read-only: no admin passwords configured.";
+  if (!(await isAdminConfigured())) return "Admin is read-only: no admin passwords configured.";
   if (!(await isAdmin())) return "Sign in to the admin first.";
   if (!hasSupabase()) return "Not connected to the database.";
   return null;

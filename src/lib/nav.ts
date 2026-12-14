@@ -60,6 +60,7 @@ export const ADMIN_NAV: { section: string; items: (NavItem & { count?: AdminCoun
     items: [
       { label: "Home", href: "/admin" },
       { label: "Activity log", href: "/admin/activity" },
+      { label: "Admins", href: "/admin/admins" },
     ],
   },
   {

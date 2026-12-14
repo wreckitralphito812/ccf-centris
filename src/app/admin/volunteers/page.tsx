@@ -33,7 +33,7 @@ export default async function Page() {
     getVolunteerApplications(),
   ]);
   const fresh = applications.filter((a) => a.status === "submitted").length;
-  const readOnly = !isAdminConfigured() || !hasSupabase();
+  const readOnly = !(await isAdminConfigured()) || !hasSupabase();
 
   return (
     <div className="space-y-8">

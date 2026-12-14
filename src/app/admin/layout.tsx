@@ -20,8 +20,7 @@ export const metadata: Metadata = {
 export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
   // When no admins are configured the console stays open but read-only
   // (mutations refuse in the actions themselves).
-  const gated = isAdminConfigured();
-  const locked = adminLocked();
+  const [gated, locked] = await Promise.all([isAdminConfigured(), adminLocked()]);
   const admin = gated ? await currentAdmin() : null;
   const signedIn = gated ? admin !== null : !locked;
   const counts = signedIn ? await getAdminCounts() : {};
@@ -73,7 +72,8 @@ export default async function AdminLayout({ children }: LayoutProps<"/admin">) {
           <h1 className="font-display text-3xl leading-tight">Admin isn’t set up</h1>
           <p className="mt-2 text-[0.92rem] leading-relaxed text-ink-soft">
             No admin passwords are configured, so the console is closed. Add
-            ADMIN_ACCOUNTS in Vercel (see .env.example) and redeploy.
+            ADMIN_ACCOUNTS in Vercel (see .env.example) and redeploy. After
+            that, admins can add other admins at Admins.
           </p>
         </div>
       ) : gated && !signedIn ? (
