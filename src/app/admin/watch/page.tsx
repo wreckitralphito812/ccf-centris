@@ -37,7 +37,7 @@ export default async function AdminWatch() {
   const gone = new Set(
     (await Promise.all(library.map(async (r) => ((await stillOnYouTube(r.video_id)) ? null : r.video_id)))).filter(Boolean),
   );
-  const readOnly = !isAdminConfigured() || !hasSupabase();
+  const readOnly = !(await isAdminConfigured()) || !hasSupabase();
   const pinned = library.find((r) => r.pinned);
 
   return (

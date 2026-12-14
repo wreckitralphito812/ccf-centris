@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminActivity({ searchParams }: PageProps<"/admin/activity">) {
   await requireAdmin();
   const sp = await searchParams;
-  const roster = adminRoster();
+  const roster = await adminRoster();
   const who = typeof sp.who === "string" && roster.some((a) => a.id === sp.who) ? sp.who : undefined;
   const [me, rows] = await Promise.all([currentAdmin(), getAdminActivity({ adminId: who, limit: 300 })]);
 

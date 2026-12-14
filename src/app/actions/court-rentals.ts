@@ -309,7 +309,7 @@ export async function cancelMyCourtRental(id: string): Promise<CourtMoveResult> 
  * the renter is emailed. Shaped for QueueActions.
  */
 export async function setCourtRentalStatus(id: string, status: "cancelled"): Promise<AdminActionResult> {
-  if (!isAdminConfigured()) return { ok: false, formError: "Admin is read-only: no admin passwords configured." };
+  if (!(await isAdminConfigured())) return { ok: false, formError: "Admin is read-only: no admin passwords configured." };
   if (!(await isAdmin())) return { ok: false, formError: "Not signed in." };
   if (!hasSupabase()) return { ok: false, formError: "Not connected to the database." };
   if (status !== "cancelled") return { ok: false, formError: "Rentals can only be cancelled here." };

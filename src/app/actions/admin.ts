@@ -45,7 +45,7 @@ type DgroupTableStatus = "pending" | "confirmed" | "declined" | "cancelled";
 type Enum<T extends readonly string[]> = T[number];
 
 async function guard(): Promise<AdminActionResult | null> {
-  if (!isAdminConfigured())
+  if (!(await isAdminConfigured()))
     return { ok: false, formError: "Admin is read-only: no admin passwords configured." };
   if (!(await isAdmin())) return { ok: false, formError: "Not signed in." };
   if (!hasSupabase())
@@ -251,7 +251,7 @@ export async function adminLogin(
   _prev: AdminActionResult | null,
   formData: FormData,
 ): Promise<AdminActionResult> {
-  if (!isAdminConfigured())
+  if (!(await isAdminConfigured()))
     return { ok: false, formError: "No admin passwords are configured for this site." };
 
   // The password says who is signing in (2026-12-03): each admin has their own.

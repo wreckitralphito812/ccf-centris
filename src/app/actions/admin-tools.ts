@@ -33,7 +33,7 @@ export interface ToolResult {
 }
 
 async function guard(): Promise<ToolResult | null> {
-  if (!isAdminConfigured()) return { ok: false, formError: "Admin is read-only: no admin passwords configured." };
+  if (!(await isAdminConfigured())) return { ok: false, formError: "Admin is read-only: no admin passwords configured." };
   if (!(await isAdmin())) return { ok: false, formError: "Not signed in." };
   if (!hasSupabase()) return { ok: false, formError: "Not connected to the database." };
   return null;

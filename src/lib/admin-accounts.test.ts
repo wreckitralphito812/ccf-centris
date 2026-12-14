@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { hashPassword, parseAdminAccounts, sameToken, sessionToken, verifyPassword } from "./admin-accounts";
+import { hashPassword, isPasswordHash, parseAdminAccounts, parseNewAdmin, sameToken, sessionToken, verifyPassword } from "./admin-accounts";
 
 // Made-up passwords: the real ones live only in ADMIN_ACCOUNTS, as hashes.
 test("each admin's password signs in as that admin only", async () => {
@@ -30,4 +30,26 @@ test("a session token is tied to the admin's current hash", async () => {
   const [changed] = parseAdminAccounts(`Staff One=${await hashPassword("new")}`);
   assert.equal(sameToken(sessionToken(a), sessionToken(a)), true);
   assert.equal(sameToken(sessionToken(a), sessionToken(changed)), false);
+});
+
+test("a new admin from the Admins page: a full name and a password typed twice", () => {
+  assert.deepEqual(parseNewAdmin({ name: "  Staff   Three ", password: "long-enough-1", again: "long-enough-1" }), {
+    ok: true,
+    name: "Staff Three",
+    id: "staff-three",
+  });
+  const bad = (name: string, password: string, again = password) => {
+    const r = parseNewAdmin({ name, password, again });
+    return r.ok ? null : Object.keys(r.errors).sort();
+  };
+  assert.deepEqual(bad("A", "long-enough-1"), ["name"]);
+  assert.deepEqual(bad("Staff; Four", "long-enough-1"), ["name"]);
+  assert.deepEqual(bad("Staff Four", "short"), ["password"]);
+  assert.deepEqual(bad("Staff Four", "long-enough-1", "long-enough-2"), ["again"]);
+  assert.deepEqual(bad("Staff Four", "x".repeat(201)), ["password"]);
+});
+
+test("only scrypt hashes pass as stored passwords", async () => {
+  assert.equal(isPasswordHash(await hashPassword("long-enough-1")), true);
+  for (const v of ["long-enough-1", "scrypt.abc.def", null, undefined, 42]) assert.equal(isPasswordHash(v), false);
 });

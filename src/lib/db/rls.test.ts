@@ -526,3 +526,33 @@ test("the admin activity log is server-only, and even the server can't rewrite i
   }
   for (const who of [null, ANA]) await assert.rejects(as(who, "select * from admin_audit_log"), /permission denied/);
 });
+
+// --- Admin accounts (0023) ----------------------------------------------------------
+
+test("admin accounts are server-only, hold only scrypt hashes, and can be added and removed but not edited", async () => {
+  const hash = `scrypt.${"a".repeat(32)}.${"b".repeat(64)}`;
+  await db.transaction(async (tx: Transaction) => {
+    await tx.exec("set local role service_role");
+    await tx.query(`insert into admin_accounts (id, name, password_hash, created_by_id, created_by_name) values ('staff-three', 'Staff Three', '${hash}', 'staff-one', 'Staff One')`);
+    assert.equal((await tx.query("select id from admin_accounts")).rows.length, 1);
+    await tx.query("delete from admin_accounts where id = 'staff-three'");
+    assert.equal((await tx.query("select id from admin_accounts")).rows.length, 0);
+  });
+  for (const [id, pw] of [["staff-four", "a plain password"], ["Staff Four", hash], ["staff-four-", hash]]) {
+    await assert.rejects(
+      db.transaction(async (tx: Transaction) => {
+        await tx.exec("set local role service_role");
+        await tx.query(`insert into admin_accounts (id, name, password_hash) values ('${id}', 'Staff Four', '${pw}')`);
+      }),
+      /check constraint/,
+    );
+  }
+  await assert.rejects(
+    db.transaction(async (tx: Transaction) => {
+      await tx.exec("set local role service_role");
+      await tx.query("update admin_accounts set name = 'Someone else'");
+    }),
+    /permission denied/,
+  );
+  for (const who of [null, ANA]) await assert.rejects(as(who, "select * from admin_accounts"), /permission denied/);
+});
